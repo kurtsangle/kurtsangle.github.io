@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Series and Parallel Circuits</title>
+<style>
+  :root {
+    --bg: #10151c;
+    --panel: #18202a;
+    --line: #2a3644;
+    --text: #e6edf5;
+    --muted: #9aa9ba;
+    --accent: #ffd25a;
+    --flow: #5fd3ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    line-height: 1.5;
+  }
+  .container { max-width: 860px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; margin-bottom: 14px; }
+  .group { display: flex; align-items: center; gap: 10px; }
+  label { color: var(--muted); font-size: .95rem; }
+  output { display: inline-block; min-width: 3.6em; font-variant-numeric: tabular-nums; }
+  input[type=range] { accent-color: var(--accent); width: 150px; }
+
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; margin: 0; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    padding: 8px 14px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"].mode { background: var(--accent); color: #1b1600; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--flow); outline-offset: 2px; }
+
+  canvas { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 10px; background: #0c1117; }
+
+  .bulbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: center; }
+  .bulbs span { color: var(--muted); font-size: .95rem; margin-right: 4px; }
+  .bulbs button[aria-pressed="false"] { border-style: dashed; color: var(--muted); }
+
+  dl.readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+  dl.readout div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  dt { color: var(--muted); font-size: .85rem; }
+  dd { margin: 2px 0 0; font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  #note { background: var(--panel); border-left: 3px solid var(--accent); padding: 12px 14px; border-radius: 0 8px 8px 0; margin: 0; }
+  .hint { color: var(--muted); font-size: .9rem; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1 id="title">Series connection</h1>
+  <p class="sub">Three identical bulbs, one battery. Change the setup and watch what happens to the current and the brightness.</p>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Connection type">
+      <button class="mode" id="btnSeries" aria-pressed="true" type="button">Series</button>
+      <button class="mode" id="btnParallel" aria-pressed="false" type="button">Parallel</button>
+    </div>
+    <div class="group">
+      <label for="voltage">Voltage</label>
+      <input type="range" id="voltage" min="1" max="20" step="1" value="10">
+      <output id="vVal">10 V</output>
+    </div>
+    <div class="group">
+      <label for="resistance">Resistance per bulb</label>
+      <input type="range" id="resistance" min="5" max="30" step="1" value="10">
+      <output id="rVal">10 Ω</output>
+    </div>
+    <div class="group">
+      <input type="checkbox" id="flow" checked>
+      <label for="flow">Show current flow</label>
+    </div>
+  </div>
+
+  <canvas id="c" width="800" height="430" aria-label="Circuit diagram with three bulbs"></canvas>
+
+  <div class="bulbs" id="bulbButtons">
+    <span>Try it:</span>
+  </div>
+
+  <dl class="readout">
+    <div><dt>Battery voltage</dt><dd id="oV"></dd></div>
+    <div><dt>Total resistance</dt><dd id="oR"></dd></div>
+    <div><dt>Total current</dt><dd id="oI"></dd></div>
+    <div><dt>Total power</dt><dd id="oP"></dd></div>
+  </dl>
+
+  <p id="note"></p>
+  <p class="hint">You can also click a bulb in the diagram to remove or replace it.</p>
+</div>
+
+<script>
+const W = 800, H = 430;
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const dpr = window.devicePixelRatio || 1;
+canvas.width = W * dpr;
+canvas.height = H * dpr;
+ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const vSlider = document.getElementById("voltage");
+const rSlider = document.getElementById("resistance");
+const flowBox = document.getElementById("flow");
+
+let mode = "series";
+let installed = [true, true, true];
+let S = null;          // current solved state
+let dt = 0;            // seconds since last frame
+const offsets = {};    // animation offsets per path
+
+const COPPER = "#c58a4a";
+const FLOW = "#5fd3ff";
+const TEXT = "#c9d4e0";
+const BG = "#0c1117";
+
+/* ---------- physics ---------- */
+function solve() {
+  const V = +vSlider.value, R = +rSlider.value;
+  const n = installed.filter(Boolean).length;
+  const s = { V, R, bulbs: [] };
+
+  if (mode === "series") {
+    const closed = n === 3;
+    const I = closed ? V / (3 * R) : 0;
+    s.Rtot = closed ? 3 * R : Infinity;
+    s.I = I;
+    s.bulbs = installed.map(on => ({ on, I, Vb: closed ? V / 3 : 0, P: closed ? I * I * R : 0 }));
+  } else {
+    const Ib = V / R;
+    s.Rtot = n ? R / n : Infinity;
+    s.I = n * Ib;
+    s.bulbs = installed.map(on => ({ on, I: on ? Ib : 0, Vb: on ? V : 0, P: on ? V * V / R : 0 }));
+  }
+  s.P = V * s.I;
+  return s;
+}
+
+/* ---------- layout ---------- */
+function bulbPositions() {
+  return mode === "series"
+    ? [[400, 50], [650, 175], [400, 300]]
+    : [[400, 100], [400, 175], [400, 250]];
+}
+
+/* ---------- drawing helpers ---------- */
+function wire(x1, y1, x2, y2) {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = COPPER;
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.stroke();
+}
+
+function drawWires() {
+  // left side is split to leave room for the battery (y 148 to 192)
+  wire(150, 50, 150, 148);
+  wire(150, 192, 150, 300);
+
+  if (mode === "series") {
+    wire(150, 50, 650, 50);
+    wire(650, 50, 650, 300);
+    wire(650, 300, 150, 300);
+  } else {
+    wire(150, 50, 300, 50);
+    wire(300, 50, 300, 250);
+    wire(500, 100, 500, 300);
+    wire(500, 300, 150, 300);
+    [100, 175, 250].forEach(y => wire(300, y, 500, y));
+  }
+}
+
+function drawBattery(V) {
+  const x = 150;
+  const plates = [[148, 16], [156, 8], [166, 16], [174, 8], [184, 16], [192, 8]];
+  ctx.strokeStyle = "#e6edf5";
+  ctx.lineWidth = 3;
+  plates.forEach(([y, half]) => {
+    ctx.beginPath();
+    ctx.moveTo(x - half, y);
+    ctx.lineTo(x + half, y);
+    ctx.stroke();
+  });
+  ctx.fillStyle = TEXT;
+  ctx.font = "bold 14px system-ui, Arial";
+  ctx.textAlign = "left";
+  ctx.fillText("+", x + 22, 152);
+  ctx.fillText("\u2212", x + 22, 198);
+  ctx.fillText(V + " V", x - 58, 176);
+}
+
+function dotsAlong(id, pts, I, shift) {
+  if (I <= 0) return;
+  const speed = Math.min(240, 20 + 60 * Math.sqrt(I));
+  offsets[id] = (offsets[id] || 0) + speed * dt;
+  const off = offsets[id] + (shift || 0);
+
+  const segs = [];
+  let L = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    segs.push({ x1, y1, x2, y2, len, start: L });
+    L += len;
+  }
+  const sp = 34;
+  ctx.fillStyle = FLOW;
+  for (let d = ((off % sp) + sp) % sp; d < L; d += sp) {
+    const seg = segs.find(s => d >= s.start && d <= s.start + s.len);
+    const t = (d - seg.start) / seg.len;
+    ctx.beginPath();
+    ctx.arc(seg.x1 + (seg.x2 - seg.x1) * t, seg.y1 + (seg.y2 - seg.y1) * t, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawFlow() {
+  if (!flowBox.checked) return;
+  if (mode === "series") {
+    dotsAlong("series", [[150, 148], [150, 50], [650, 50], [650, 300], [150, 300], [150, 192]], S.I, 0);
+  } else {
+    dotsAlong("top", [[150, 148], [150, 50], [300, 50]], S.I, 0);
+    dotsAlong("bottom", [[500, 300], [150, 300], [150, 192]], S.I, 0);
+    [100, 175, 250].forEach((y, i) => {
+      if (!S.bulbs[i].on) return;
+      dotsAlong("b" + i, [[300, 50], [300, y], [500, y], [500, 300]], S.bulbs[i].I, i * 34 / 3);
+    });
+  }
+}
+
+function drawBulb(x, y, b, i) {
+  if (!b.on) {
+    ctx.beginPath();
+    ctx.arc(x, y, 13, 0, Math.PI * 2);
+    ctx.fillStyle = BG;
+    ctx.fill();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "#51606f";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    return;
+  }
+  // brightness follows the power in that bulb (display scale: ~10 W is full brightness)
+  const lvl = Math.min(1, Math.sqrt(b.P / 10));
+  if (lvl > 0.02) {
+    const rad = 20 + 32 * lvl;
+    const g = ctx.createRadialGradient(x, y, 4, x, y, rad);
+    g.addColorStop(0, `rgba(255,210,90,${0.85 * lvl})`);
+    g.addColorStop(1, "rgba(255,210,90,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(x, y, 13, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(255,214,90,${0.12 + 0.88 * lvl})`;
+  ctx.fill();
+  ctx.strokeStyle = "#8794a6";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = lvl > 0.5 ? "#2a2000" : "#aab6c5";
+  ctx.font = "bold 12px system-ui, Arial";
+  ctx.textAlign = "center";
+  ctx.fillText(String(i + 1), x, y + 4);
+}
+
+function meter(x, y, letter, value) {
+  ctx.beginPath();
+  ctx.arc(x, y, 15, 0, Math.PI * 2);
+  ctx.fillStyle = "#e8eef5";
+  ctx.fill();
+  ctx.strokeStyle = BG;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#10151c";
+  ctx.font = "bold 13px system-ui, Arial";
+  ctx.textAlign = "center";
+  ctx.fillText(letter, x, y + 4.5);
+
+  ctx.fillStyle = TEXT;
+  ctx.font = "11px system-ui, Arial";
+  ctx.fillText(value.toFixed(2) + " " + (letter === "A" ? "A" : "V"), x, y + 30);
+}
+
+function drawLabel(text, x, y, align) {
+  ctx.fillStyle = TEXT;
+  ctx.font = "12px system-ui, Arial";
+  ctx.textAlign = align || "center";
+  ctx.fillText(text, x, y);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  const pos = bulbPositions();
+  drawWires();
+  drawBattery(S.V);
+  drawFlow();
+
+  pos.forEach(([x, y], i) => drawBulb(x, y, S.bulbs[i], i));
+
+  if (mode === "series") {
+    // one ammeter beside each bulb: same current everywhere
+    meter(340, 50, "A", S.bulbs[0].I);
+    meter(650, 115, "A", S.bulbs[1].I);
+    meter(340, 300, "A", S.bulbs[2].I);
+    drawLabel(S.bulbs[0].Vb.toFixed(2) + " V", 400, 14);
+    drawLabel(S.bulbs[1].Vb.toFixed(2) + " V", 690, 179, "left");
+    drawLabel(S.bulbs[2].Vb.toFixed(2) + " V", 400, 346);
+  } else {
+    meter(225, 50, "A", S.I);            // total current from the battery
+    pos.forEach(([x, y], i) => {
+      meter(340, y, "A", S.bulbs[i].I);  // current in each branch
+      drawLabel(S.bulbs[i].Vb.toFixed(2) + " V", 440, y + 4, "left");
+    });
+  }
+}
+
+/* ---------- UI ---------- */
+function fmtR(r) { return r === Infinity ? "open circuit" : r.toFixed(2) + " Ω"; }
+
+function update() {
+  S = solve();
+  document.getElementById("vVal").textContent = S.V + " V";
+  document.getElementById("rVal").textContent = S.R + " Ω";
+  document.getElementById("oV").textContent = S.V.toFixed(2) + " V";
+  document.getElementById("oR").textContent = fmtR(S.Rtot);
+  document.getElementById("oI").textContent = S.I.toFixed(2) + " A";
+  document.getElementById("oP").textContent = S.P.toFixed(2) + " W";
+
+  document.getElementById("title").textContent =
+    mode === "series" ? "Series connection" : "Parallel connection";
+  document.getElementById("btnSeries").setAttribute("aria-pressed", mode === "series");
+  document.getElementById("btnParallel").setAttribute("aria-pressed", mode === "parallel");
+
+  const n = installed.filter(Boolean).length;
+  let note;
+  if (mode === "series") {
+    note = "Series: there is only one path, so the same current flows through every bulb. " +
+           "The three bulbs share the battery voltage, so each gets V/3 and glows dimly.";
+    if (n < 3) note += " A bulb is missing, so the loop is broken: no current flows and every bulb is off.";
+  } else {
+    note = "Parallel: every bulb is connected straight across the battery, so each gets the full voltage and glows brightly. " +
+           "Each branch draws its own current, and the battery supplies the sum.";
+    if (n === 0) note += " All bulbs are removed, so no current flows.";
+    else if (n < 3) note += " A bulb is missing, but the other branches are not affected.";
+  }
+  document.getElementById("note").textContent = note;
+
+  installed.forEach((on, i) => {
+    const b = document.getElementById("bulbBtn" + i);
+    b.setAttribute("aria-pressed", on);
+    b.textContent = (on ? "Remove bulb " : "Replace bulb ") + (i + 1);
+  });
+}
+
+function toggleBulb(i) { installed[i] = !installed[i]; update(); }
+function setMode(m) { mode = m; update(); }
+
+// bulb buttons
+const bulbBox = document.getElementById("bulbButtons");
+for (let i = 0; i < 3; i++) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.id = "bulbBtn" + i;
+  b.addEventListener("click", () => toggleBulb(i));
+  bulbBox.appendChild(b);
+}
+
+document.getElementById("btnSeries").addEventListener("click", () => setMode("series"));
+document.getElementById("btnParallel").addEventListener("click", () => setMode("parallel"));
+vSlider.addEventListener("input", update);
+rSlider.addEventListener("input", update);
+
+// click a bulb in the drawing
+function bulbAt(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * W / r.width;
+  const y = (e.clientY - r.top) * H / r.height;
+  return bulbPositions().findIndex(([bx, by]) => Math.hypot(x - bx, y - by) < 24);
+}
+canvas.addEventListener("click", e => {
+  const i = bulbAt(e);
+  if (i >= 0) toggleBulb(i);
+});
+canvas.addEventListener("mousemove", e => {
+  canvas.style.cursor = bulbAt(e) >= 0 ? "pointer" : "default";
+});
+
+/* ---------- animation loop ---------- */
+let last = performance.now();
+function frame(ts) {
+  dt = (reduceMotion || !flowBox.checked) ? 0 : Math.min(0.05, (ts - last) / 1000);
+  last = ts;
+  draw();
+  requestAnimationFrame(frame);
+}
+
+update();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
