@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Series and Parallel Circuits</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --soft: #f1f5f9;
+    --line: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    line-height: 1.6;
+    overflow: hidden;
+  }
+
+  #progress { position: fixed; top: 0; left: 0; height: 3px; background: var(--accent); width: 0; transition: width .25s ease; z-index: 5; }
+
+  .slide {
+    position: absolute;
+    inset: 0 0 64px 0;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    padding: 5vh 8vw;
+    overflow-y: auto;
+  }
+  .slide.active { display: flex; }
+  .inner { width: 100%; max-width: 820px; margin: 0 auto; }
+
+  h1 { font-size: clamp(2.2rem, 6vw, 3.8rem); line-height: 1.08; letter-spacing: -0.02em; margin: 0 0 18px; }
+  h2 { font-size: clamp(1.6rem, 3.6vw, 2.3rem); line-height: 1.15; letter-spacing: -0.01em; margin: 0 0 14px; }
+  p { font-size: clamp(1rem, 1.7vw, 1.2rem); margin: 0 0 18px; max-width: 40em; color: #334155; }
+  .lead { color: var(--muted); font-size: clamp(1.1rem, 2vw, 1.4rem); max-width: 30em; }
+  .author { margin-top: 36px; }
+  .author strong { display: block; font-size: 1.15rem; }
+  .author span { color: var(--muted); }
+
+  .formula {
+    display: inline-block; background: var(--soft); color: var(--accent);
+    padding: 8px 16px; border-radius: 8px; font-weight: 600;
+    font-size: clamp(1rem, 1.8vw, 1.25rem);
+  }
+
+  dl.rows { margin: 8px 0 0; }
+  dl.rows div { display: grid; grid-template-columns: 9em 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+  dl.rows div:last-child { border-bottom: 1px solid var(--line); }
+  dt { font-weight: 600; }
+  dd { margin: 0; color: #334155; font-size: clamp(1rem, 1.7vw, 1.15rem); }
+  @media (max-width: 600px) { dl.rows div { grid-template-columns: 1fr; gap: 2px; } }
+
+  .table-wrap { overflow-x: auto; margin-top: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: clamp(.95rem, 1.6vw, 1.1rem); }
+  th, td { text-align: left; padding: 12px 14px 12px 0; border-bottom: 1px solid var(--line); }
+  thead th { color: var(--muted); font-weight: 600; font-size: .9rem; }
+  tbody th { font-weight: 500; color: #334155; }
+  td { font-weight: 600; }
+
+  .sim-slide { padding: 3vh 4vw 2vh; justify-content: flex-start; }
+  .sim-slide .inner { max-width: 1000px; height: 100%; display: flex; flex-direction: column; }
+  .sim-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .sim-head h2 { margin: 0; font-size: 1.5rem; }
+  .sim-head a { color: var(--accent); font-size: .95rem; text-decoration: none; }
+  .sim-head a:hover { text-decoration: underline; }
+  iframe { flex: 1; width: 100%; min-height: 300px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+
+  ol.tasks { padding-left: 1.4em; margin: 8px 0 0; display: grid; gap: 22px; }
+  ol.tasks li { font-size: clamp(1rem, 1.7vw, 1.15rem); padding-left: 4px; }
+  ol.tasks li::marker { color: var(--accent); font-weight: 700; }
+  summary { cursor: pointer; color: var(--accent); font-size: .95rem; margin-top: 4px; }
+  details p { font-size: 1rem; margin: 6px 0 0; color: var(--muted); }
+
+
+  /* practice slide */
+  .pcard-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pcard-head h2 { margin: 0; font-size: clamp(1.4rem, 3vw, 2rem); }
+  .pips { display: flex; gap: 8px; }
+  .pip { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
+  .pip.done { background: #16a34a; }
+  .pip.helped { background: #f59e0b; }
+  .pip.current { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .formulas { background: var(--soft); border-radius: 10px; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 4px 26px; font-size: .95rem; color: #334155; margin: 0 0 10px; }
+  .formulas b { color: var(--accent); margin-right: 6px; }
+  .scenario { font-size: clamp(.95rem, 1.5vw, 1.05rem); margin-bottom: 6px; color: var(--muted); max-width: none; }
+  .pnum { font-size: .9rem; font-weight: 600; color: var(--accent); margin: 10px 0 2px; }
+  .ptext { font-size: clamp(1.05rem, 1.8vw, 1.25rem); font-weight: 600; margin: 0 0 8px; max-width: none; color: var(--text); }
+  .step { border-top: 1px solid var(--line); padding: 12px 0; }
+  .step h3 { margin: 0 0 8px; font-size: .95rem; display: flex; gap: 10px; align-items: baseline; color: var(--text); }
+  .step h3 .n { color: var(--accent); font-weight: 700; }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
+  .choice { font: inherit; text-align: left; cursor: pointer; padding: 10px 14px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: var(--text); }
+  .choice:hover:not(:disabled) { border-color: var(--accent); }
+  .choice:disabled { cursor: default; }
+  .choice.right { border-color: #16a34a; background: #f0fdf4; }
+  .choice.wrong { border-color: #dc2626; background: #fef2f2; color: var(--muted); }
+  .formula-line, .solve-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 1.1rem; margin-bottom: 8px; }
+  .formula-line input, .solve-line input { width: 5.2em; font: inherit; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: var(--text); text-align: center; }
+  .formula-line input:disabled, .solve-line input:disabled { background: var(--soft); }
+  input[aria-invalid="true"] { border-color: #dc2626 !important; }
+  .unit { color: var(--muted); min-width: 1.4em; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn { font: inherit; font-weight: 600; font-size: .95rem; cursor: pointer; padding: 7px 16px; border-radius: 999px; border: 0; background: var(--soft); color: var(--text); }
+  .btn:hover:not(:disabled) { background: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.link { background: transparent; color: var(--accent); padding: 7px 8px; }
+  .btn.link:hover:not(:disabled) { background: var(--soft); color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn:focus-visible, .choice:focus-visible, .formula-line input:focus-visible, .solve-line input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .fb { margin: 6px 0 0; font-size: .95rem; color: var(--muted); max-width: none; }
+  .fb:empty { display: none; }
+  .fb.ok { color: #15803d; }
+  .fb.bad { color: #b45309; }
+  .practice-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+  #score { font-weight: 600; font-size: .95rem; }
+
+  nav {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 64px;
+    display: flex; align-items: center; justify-content: center; gap: 16px;
+    background: var(--bg);
+  }
+  nav button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    padding: 8px 20px; border-radius: 999px;
+    border: 0; background: var(--soft); color: var(--text);
+  }
+  nav button:hover:not(:disabled) { background: var(--accent); color: #fff; }
+  nav button:disabled { opacity: .4; cursor: default; }
+  nav button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #counter { min-width: 4.5em; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+
+<div id="progress"></div>
+
+<!-- 1. Title -->
+<section class="slide active" aria-label="Title">
+  <div class="inner">
+    <h1>Series and Parallel Circuits</h1>
+    <p class="lead">What changes when you connect the same three bulbs one after another, or side by side?</p>
+    <div class="author">
+      <!-- EDIT: put your name, course and date here -->
+      <strong>Your Name</strong>
+      <span>Your course or section · November 2026</span>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Introduction -->
+<section class="slide" aria-label="Introduction">
+  <div class="inner">
+    <h2>An electric circuit is a closed loop</h2>
+    <p>Electric charge flows only when it has a complete path from the battery, through the bulbs, and back to the battery. Three quantities describe how a circuit behaves.</p>
+    <dl class="rows">
+      <div><dt>Voltage (V)</dt><dd>The energy the battery gives to each unit of charge. It is measured in volts (V).</dd></div>
+      <div><dt>Current (I)</dt><dd>The rate at which charge flows past a point. It is measured in amperes (A).</dd></div>
+      <div><dt>Resistance (R)</dt><dd>How strongly a component opposes the flow of current. It is measured in ohms (Ω).</dd></div>
+    </dl>
+    <p style="margin-top:22px"><span class="formula">Ohm’s law: V = I × R</span></p>
+    <p>For a constant resistance, the current is directly proportional to the voltage.</p>
+  </div>
+</section>
+
+<!-- 3. Series -->
+<section class="slide" aria-label="Series circuits">
+  <div class="inner">
+    <h2>Series: one path for everything</h2>
+    <p>The bulbs are connected end to end, so the charge passes through each one in turn.</p>
+    <dl class="rows">
+      <div><dt>Current</dt><dd>The same everywhere: I = I₁ = I₂ = I₃</dd></div>
+      <div><dt>Voltage</dt><dd>Shared between the bulbs: V = V₁ + V₂ + V₃</dd></div>
+      <div><dt>Resistance</dt><dd>Adds up: R<sub>total</sub> = R₁ + R₂ + R₃</dd></div>
+      <div><dt>Remove a bulb</dt><dd>The loop is broken, so every bulb goes out.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- 4. Parallel -->
+<section class="slide" aria-label="Parallel circuits">
+  <div class="inner">
+    <h2>Parallel: a separate path for each bulb</h2>
+    <p>Each bulb is connected straight across the battery, so the current splits and rejoins.</p>
+    <dl class="rows">
+      <div><dt>Voltage</dt><dd>The same across every bulb: V = V₁ = V₂ = V₃</dd></div>
+      <div><dt>Current</dt><dd>Adds up: I = I₁ + I₂ + I₃</dd></div>
+      <div><dt>Resistance</dt><dd>Goes down: 1/R<sub>total</sub> = 1/R₁ + 1/R₂ + 1/R₃</dd></div>
+      <div><dt>Remove a bulb</dt><dd>The other bulbs are not affected.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- 5. Comparison -->
+<section class="slide" aria-label="Comparison">
+  <div class="inner">
+    <h2>Side by side</h2>
+    <p class="lead">Three identical 10 Ω bulbs on a 10 V battery.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th></th><th>Series</th><th>Parallel</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Voltage across each bulb</th><td>3.33 V</td><td>10 V</td></tr>
+          <tr><th scope="row">Total resistance</th><td>30 Ω</td><td>3.33 Ω</td></tr>
+          <tr><th scope="row">Total current</th><td>0.33 A</td><td>3.00 A</td></tr>
+          <tr><th scope="row">Power in each bulb</th><td>1.11 W</td><td>10 W</td></tr>
+          <tr><th scope="row">Brightness</th><td>Dim</td><td>Bright</td></tr>
+          <tr><th scope="row">One bulb removed</th><td>All go out</td><td>Others stay on</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 6. Simulation -->
+<section class="slide sim-slide" aria-label="Simulation">
+  <div class="inner">
+    <div class="sim-head">
+      <h2>Try it yourself</h2>
+      <a href="circuit-simulation.html" target="_blank" rel="noopener">Open in its own page</a>
+    </div>
+    <iframe id="sim" data-src="circuit-simulation.html" title="Series and parallel circuit simulation"></iframe>
+  </div>
+</section>
+
+<!-- 7. Activities -->
+<section class="slide" aria-label="Activities">
+  <div class="inner">
+    <h2>Check your understanding</h2>
+    <ol class="tasks">
+      <li>In series mode, remove bulb 2. What happens to the other two bulbs?
+        <details><summary>Show answer</summary><p>They all go out, because the single loop is broken and no current can flow.</p></details>
+      </li>
+      <li>Switch to parallel and remove bulb 2 again. What is different?
+        <details><summary>Show answer</summary><p>Bulbs 1 and 3 stay lit at the same brightness, because each still has its own path across the battery.</p></details>
+      </li>
+      <li>At 10 V and 10 Ω, the parallel circuit draws about 9 times more current than the series one. Why?
+        <details><summary>Show answer</summary><p>Parallel total resistance is 3.33 Ω but series total resistance is 30 Ω, and I = V ÷ R.</p></details>
+      </li>
+      <li>Double the voltage. How does the power in each bulb change?
+        <details><summary>Show answer</summary><p>It becomes four times larger, since P = V²/R and the voltage across each bulb doubles.</p></details>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- 8. Practice -->
+<section class="slide" aria-label="Practice problems">
+  <div class="inner">
+    <div class="pcard-head">
+      <h2>Practice: solve it step by step</h2>
+      <div class="pips" id="pips" aria-hidden="true"></div>
+    </div>
+    <div class="formulas">
+      <span><b>Ohm’s law</b>V = I × R</span>
+      <span><b>Series</b>R<sub>total</sub> = R₁ + R₂ + R₃</span>
+      <span><b>Parallel</b>1/R<sub>total</sub> = 1/R₁ + 1/R₂ + 1/R₃</span>
+    </div>
+    <p id="scenario" class="scenario"></p>
+    <div id="pcard"></div>
+    <div class="practice-foot">
+      <span id="score" aria-live="polite"></span>
+      <button id="newNums" type="button" class="btn">New numbers</button>
+    </div>
+  </div>
+</section>
+
+<nav aria-label="Slide navigation">
+  <button id="prev" type="button">Previous</button>
+  <span id="counter" aria-live="polite"></span>
+  <button id="next" type="button">Next</button>
+</nav>
+
+<script>
+const slides = Array.from(document.querySelectorAll(".slide"));
+const prev = document.getElementById("prev");
+const next = document.getElementById("next");
+const counter = document.getElementById("counter");
+const bar = document.getElementById("progress");
+const sim = document.getElementById("sim");
+let i = 0;
+
+function show(n) {
+  i = Math.max(0, Math.min(slides.length - 1, n));
+  slides.forEach((s, k) => s.classList.toggle("active", k === i));
+  counter.textContent = (i + 1) + " / " + slides.length;
+  bar.style.width = ((i + 1) / slides.length * 100) + "%";
+  prev.disabled = i === 0;
+  next.disabled = i === slides.length - 1;
+  if (slides[i].contains(sim) && !sim.src) sim.src = sim.dataset.src;
+  history.replaceState(null, "", "#" + (i + 1));
+}
+
+prev.addEventListener("click", () => show(i - 1));
+next.addEventListener("click", () => show(i + 1));
+
+document.addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input, textarea")) return;
+  const onControl = e.target.closest && e.target.closest("button, a, summary");
+  if (e.key === "ArrowRight" || e.key === "PageDown") show(i + 1);
+  else if (e.key === "ArrowLeft" || e.key === "PageUp") show(i - 1);
+  else if (e.key === " " && !onControl) { e.preventDefault(); show(i + 1); }
+  else if (e.key === "Home") show(0);
+  else if (e.key === "End") show(slides.length - 1);
+});
+
+let touchX = null;
+document.addEventListener("touchstart", e => { touchX = e.touches[0].clientX; }, { passive: true });
+document.addEventListener("touchend", e => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 60) show(i + (dx < 0 ? 1 : -1));
+  touchX = null;
+});
+
+
+/* ---------- practice problems (guided solving) ---------- */
+const scenarios = [
+  { R: [20, 20, 10], V: 10 },
+  { R: [12, 12, 6],  V: 6 },
+  { R: [4, 8, 8],    V: 10 },
+  { R: [10, 15, 30], V: 12 }
+];
+let sc = 0, pi = 0, wrong = 0;
+let problems = [], status = [];
+const card = document.getElementById("pcard");
+const pipsBox = document.getElementById("pips");
+
+function fmt(n) { return String(+n.toFixed(2)); }
+function sym(n) { return Math.abs(n - +n.toFixed(2)) < 1e-9 ? "=" : "≈"; }
+function rich(t) { return t.replace(/R_total/g, "R<sub>total</sub>"); }
+function el(tag, cls, html) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  return e;
+}
+function shuffle(arr) {
+  for (let k = arr.length - 1; k > 0; k--) {
+    const j = Math.floor(Math.random() * (k + 1));
+    [arr[k], arr[j]] = [arr[j], arr[k]];
+  }
+  return arr;
+}
+function close(a, b) { return Math.abs(a - b) <= 0.01 * Math.abs(b) + 0.005; }
+
+// compares typed values with the expected blanks; blanks sharing a group may be entered in any order
+function checkBlanks(blanks, vals) {
+  const bad = new Set();
+  const groups = {};
+  blanks.forEach((b, i) => { const g = b.g || ("_" + i); (groups[g] = groups[g] || []).push(i); });
+  Object.values(groups).forEach(idx => {
+    const exp = idx.map(i => blanks[i].v).sort((x, y) => x - y);
+    const got = idx.map(i => vals[i]).sort((x, y) => x - y);
+    if (!exp.every((e, k) => close(got[k], e))) idx.forEach(i => bad.add(i));
+  });
+  return bad;
+}
+
+function buildProblems(s) {
+  const [a, b, c] = s.R, V = s.V;
+  const Rs = a + b + c;
+  const Is = V / Rs;
+  const Rp = 1 / (1 / a + 1 / b + 1 / c);
+  const V1 = Is * a;
+  const I1 = V / a;
+  const It = V / Rp;
+  const ch = (right, wrongs) => shuffle([{ t: right, ok: true }, ...wrongs.map(t => ({ t, ok: false }))]);
+  return [
+    { text: "Series: find the total resistance of the three bulbs.",
+      choices: ch("R_total = R₁ + R₂ + R₃", ["1/R_total = 1/R₁ + 1/R₂ + 1/R₃", "R_total = V × I", "R_total = R₁ × R₂ × R₃"]),
+      hint1: "In series the charge passes through each bulb in turn. How do the resistances combine?",
+      why: "In series, the resistances add.",
+      tpl: ["R_total = ", { v: a, g: "r" }, " + ", { v: b, g: "r" }, " + ", { v: c, g: "r" }],
+      hint2: "Use the three resistances given at the top of the slide.",
+      lhs: "R_total", unit: "Ω", ans: Rs, hint3: "Add the three numbers.",
+      work: `R_total = ${a} + ${b} + ${c} = ${fmt(Rs)} Ω.` },
+
+    { text: `Series: find the current supplied by the ${V} V battery.`,
+      choices: ch("I = V ÷ R_total", ["I = V × R_total", "I = R_total ÷ V", "I = V + R_total"]),
+      hint1: "Rearrange Ohm’s law, V = I × R, to get I on its own. Which resistance does the battery see?",
+      why: "Ohm’s law rearranged gives I = V ÷ R, using the total resistance.",
+      tpl: ["I = ", { v: V }, " ÷ ", { v: Rs }],
+      hint2: "Use the battery voltage and the total series resistance from problem 1.",
+      lhs: "I", unit: "A", ans: Is, hint3: "Divide the voltage by the total resistance.",
+      work: `I = ${V} ÷ ${fmt(Rs)} ${sym(Is)} ${fmt(Is)} A.` },
+
+    { text: "Series: find the voltage across bulb 1.",
+      choices: ch("V₁ = I × R₁", ["V₁ = V", "V₁ = I ÷ R₁", "V₁ = V × R₁"]),
+      hint1: "The series current flows through bulb 1. Apply Ohm’s law to that bulb alone.",
+      why: "Ohm’s law applied to bulb 1: V₁ = I × R₁.",
+      tpl: ["V₁ = ", { v: Is }, " × ", { v: a }],
+      hint2: "Use the series current from problem 2 and the resistance R₁.",
+      lhs: "V₁", unit: "V", ans: V1, hint3: "Multiply the current by R₁.",
+      work: `V₁ = I × R₁ = (${V} ÷ ${fmt(Rs)}) × ${a} ${sym(V1)} ${fmt(V1)} V.` },
+
+    { text: "Parallel: find the total resistance of the three bulbs.",
+      choices: ch("1/R_total = 1/R₁ + 1/R₂ + 1/R₃", ["R_total = R₁ + R₂ + R₃", "R_total = 1/R₁ + 1/R₂ + 1/R₃", "R_total = R₁ × R₂ × R₃"]),
+      hint1: "In parallel the current has several paths. The reciprocals of the resistances add.",
+      why: "In parallel, 1/R_total is the sum of the reciprocals.",
+      tpl: ["1/R_total = 1/", { v: a, g: "p" }, " + 1/", { v: b, g: "p" }, " + 1/", { v: c, g: "p" }],
+      hint2: "Put R₁, R₂ and R₃ under the 1.",
+      lhs: "R_total", unit: "Ω", ans: Rp, hint3: "Add the three fractions, then take the reciprocal of the result.",
+      work: `1/R_total = 1/${a} + 1/${b} + 1/${c}, so R_total = ${fmt(Rp)} Ω.` },
+
+    { text: "Parallel: find the current through bulb 1.",
+      choices: ch("I₁ = V ÷ R₁", ["I₁ = V ÷ R_total", "I₁ = V × R₁", "I₁ = R₁ ÷ V"]),
+      hint1: "In parallel every bulb is connected straight across the battery. What voltage does bulb 1 get?",
+      why: "Bulb 1 has the full battery voltage, so I₁ = V ÷ R₁.",
+      tpl: ["I₁ = ", { v: V }, " ÷ ", { v: a }],
+      hint2: "Use the battery voltage and R₁.",
+      lhs: "I₁", unit: "A", ans: I1, hint3: "Divide the battery voltage by R₁.",
+      work: `I₁ = ${V} ÷ ${a} ${sym(I1)} ${fmt(I1)} A.` },
+
+    { text: "Parallel: find the total current drawn from the battery.",
+      choices: ch("I = V ÷ R_total", ["I = V × R_total", "I = I₁ ÷ 3", "I = R_total ÷ V"]),
+      hint1: "Use Ohm’s law for the whole circuit, with the parallel total resistance.",
+      why: "Ohm’s law for the whole circuit: I = V ÷ R_total.",
+      tpl: ["I = ", { v: V }, " ÷ ", { v: Rp }],
+      hint2: "Use the battery voltage and the parallel total resistance from problem 4.",
+      lhs: "I", unit: "A", ans: It, hint3: "Divide the voltage by the total resistance.",
+      work: `I = ${V} ÷ ${fmt(Rp)} ${sym(It)} ${fmt(It)} A. Compare this with the series current in problem 2.` }
+  ];
+}
+
+function updateScore() {
+  const n = status.filter(x => x !== "todo").length;
+  document.getElementById("score").textContent =
+    "Completed " + n + " of " + problems.length + " · Wrong tries: " + wrong;
+}
+
+function stepBlock(n, title) {
+  const d = el("div", "step");
+  d.appendChild(el("h3", "", `<span class="n">${n}</span>${title}`));
+  return d;
+}
+
+function renderPips() {
+  pipsBox.textContent = "";
+  problems.forEach((_, k) => {
+    const cls = "pip" + (status[k] === "done" ? " done" : status[k] === "helped" ? " helped" : "") + (k === pi ? " current" : "");
+    pipsBox.appendChild(el("span", cls));
+  });
+}
+
+function renderProblem() {
+  const s = scenarios[sc];
+  const [a, b, c] = s.R;
+  document.getElementById("scenario").textContent =
+    `Given: R₁ = ${a} Ω, R₂ = ${b} Ω, R₃ = ${c} Ω, battery V = ${s.V} V. Round to two decimal places where needed.`;
+  card.textContent = "";
+  renderPips();
+  updateScore();
+
+  if (pi >= problems.length) {
+    const helpedCount = status.filter(x => x === "helped").length;
+    card.appendChild(el("p", "pnum", "All done"));
+    card.appendChild(el("p", "ptext",
+      `You completed all ${problems.length} problems with ${wrong} wrong ${wrong === 1 ? "try" : "tries"}.`));
+    if (helpedCount) card.appendChild(el("p", "fb", `You used “Show me” on ${helpedCount} ${helpedCount === 1 ? "problem" : "problems"}. Try them again with new numbers.`));
+    else card.appendChild(el("p", "fb ok", "You solved every problem without help."));
+    card.appendChild(el("p", "fb", "Press New numbers to practise with a different set of bulbs."));
+    return;
+  }
+
+  const p = problems[pi];
+  let helped = false;
+  card.appendChild(el("p", "pnum", `Problem ${pi + 1} of ${problems.length}`));
+  card.appendChild(el("p", "ptext", rich(p.text)));
+
+  /* ----- step 1: choose the formula ----- */
+  const s1 = stepBlock(1, "Choose the formula");
+  const grid = el("div", "choices");
+  const fb1 = el("p", "fb"); fb1.setAttribute("aria-live", "polite");
+  const act1 = el("div", "actions");
+  const show1 = el("button", "btn link", "Show me"); show1.type = "button";
+  const btns = p.choices.map(chc => {
+    const bt = el("button", "choice", rich(chc.t)); bt.type = "button";
+    bt.addEventListener("click", () => pick(bt, chc));
+    grid.appendChild(bt);
+    return bt;
+  });
+  act1.appendChild(show1);
+  s1.append(grid, fb1, act1);
+  card.appendChild(s1);
+
+  function pick(bt, chc) {
+    if (chc.ok) {
+      bt.classList.add("right");
+      btns.forEach(x => x.disabled = true);
+      show1.remove();
+      fb1.textContent = "Correct. " + p.why;
+      fb1.className = "fb ok";
+      step2();
+    } else {
+      bt.classList.add("wrong");
+      bt.disabled = true;
+      wrong++; updateScore();
+      fb1.textContent = "Not quite. " + p.hint1;
+      fb1.className = "fb bad";
+    }
+  }
+  show1.addEventListener("click", () => {
+    helped = true;
+    const k = p.choices.findIndex(x => x.ok);
+    pick(btns[k], p.choices[k]);
+  });
+
+  /* ----- step 2: substitute the values ----- */
+  function step2() {
+    const s2 = stepBlock(2, "Substitute the values");
+    const line = el("div", "formula-line");
+    const inputs = [];
+    const blanks = p.tpl.filter(t => typeof t !== "string");
+    p.tpl.forEach(t => {
+      if (typeof t === "string") line.appendChild(el("span", "", rich(t)));
+      else {
+        const i = el("input");
+        i.type = "text"; i.inputMode = "decimal"; i.autocomplete = "off";
+        i.setAttribute("aria-label", "Value to substitute");
+        inputs.push(i); line.appendChild(i);
+      }
+    });
+    const fb = el("p", "fb"); fb.setAttribute("aria-live", "polite");
+    const act = el("div", "actions");
+    const chk = el("button", "btn", "Check"); chk.type = "button";
+    const show = el("button", "btn link", "Show me"); show.type = "button";
+    act.append(chk, show);
+    s2.append(line, act, fb);
+    card.appendChild(s2);
+    inputs[0].focus();
+
+    function check() {
+      const raw = inputs.map(i => i.value.trim().replace(",", "."));
+      const vals = raw.map(Number);
+      inputs.forEach(i => i.removeAttribute("aria-invalid"));
+      if (raw.some((r, k) => r === "" || !isFinite(vals[k]))) {
+        fb.textContent = "Fill in every box with a number."; fb.className = "fb bad"; return;
+      }
+      const bad = checkBlanks(blanks, vals);
+      if (bad.size === 0) {
+        inputs.forEach(i => i.disabled = true);
+        chk.remove(); show.remove();
+        fb.textContent = "Correct. Now do the calculation.";
+        fb.className = "fb ok";
+        step3();
+      } else {
+        bad.forEach(k => inputs[k].setAttribute("aria-invalid", "true"));
+        wrong++; updateScore();
+        fb.textContent = "Not quite. " + p.hint2;
+        fb.className = "fb bad";
+      }
+    }
+    chk.addEventListener("click", check);
+    inputs.forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") check(); }));
+    show.addEventListener("click", () => {
+      helped = true;
+      blanks.forEach((bl, k) => { inputs[k].value = fmt(bl.v); });
+      check();
+    });
+  }
+
+  /* ----- step 3: solve ----- */
+  function step3() {
+    const s3 = stepBlock(3, "Solve");
+    const line = el("div", "solve-line");
+    line.appendChild(el("span", "", rich(p.lhs) + " ="));
+    const input = el("input");
+    input.type = "text"; input.inputMode = "decimal"; input.autocomplete = "off";
+    input.setAttribute("aria-label", "Answer in " + p.unit);
+    line.append(input, el("span", "unit", p.unit));
+    const fb = el("p", "fb"); fb.setAttribute("aria-live", "polite");
+    const act = el("div", "actions");
+    const chk = el("button", "btn", "Check"); chk.type = "button";
+    const show = el("button", "btn link", "Show me"); show.type = "button";
+    act.append(chk, show);
+    s3.append(line, act, fb);
+    card.appendChild(s3);
+    input.focus();
+
+    function check() {
+      const raw = input.value.trim().replace(",", ".");
+      const v = Number(raw);
+      input.removeAttribute("aria-invalid");
+      if (raw === "" || !isFinite(v)) { fb.textContent = "Enter a number."; fb.className = "fb bad"; return; }
+      if (close(v, p.ans)) {
+        status[pi] = helped ? "helped" : "done";
+        input.disabled = true; chk.remove(); show.remove();
+        fb.textContent = "Correct. " + p.work;
+        fb.className = "fb ok";
+        renderPips(); updateScore();
+        const nxt = el("button", "btn primary", pi === problems.length - 1 ? "See results" : "Next problem");
+        nxt.type = "button";
+        nxt.addEventListener("click", () => { pi++; renderProblem(); });
+        act.appendChild(nxt);
+        nxt.focus();
+      } else {
+        input.setAttribute("aria-invalid", "true");
+        wrong++; updateScore();
+        fb.textContent = "Not quite. " + p.hint3;
+        fb.className = "fb bad";
+      }
+    }
+    chk.addEventListener("click", check);
+    input.addEventListener("keydown", e => { if (e.key === "Enter") check(); });
+    show.addEventListener("click", () => { helped = true; input.value = fmt(p.ans); check(); });
+  }
+}
+
+function startSet() {
+  problems = buildProblems(scenarios[sc]);
+  status = problems.map(() => "todo");
+  pi = 0; wrong = 0;
+  renderProblem();
+}
+
+document.getElementById("newNums").addEventListener("click", () => {
+  sc = (sc + 1) % scenarios.length;
+  startSet();
+});
+startSet();
+
+show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+</script>
+</body>
+</html>
